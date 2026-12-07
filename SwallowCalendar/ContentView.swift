@@ -16,6 +16,9 @@ struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
     @Query private var customSources: [CustomCalendarSource]
     @Query private var calendarPreferences: [CalendarPreference]
+    // 连接自愈：容器重建后经此驱动 body 重算，内层 .modelContainer 覆盖
+    // 外层注入，@Query 环境切到新容器
+    @EnvironmentObject private var containerHolder: ContainerHolder
 
     @State private var selectedDate = Date()
     // CalendarService.shared 是单例引用，语义为常量依赖，用 let 而非 @State（@State 用于值语义状态）
@@ -106,6 +109,8 @@ struct ContentView: View {
                 await BackgroundSyncService.shared.syncOnce()
             }
         }
+        // 连接自愈容器切换：覆盖外层 .modelContainer，使 @Query 环境随 holder 变更更新
+        .modelContainer(containerHolder.container ?? AppDelegate.sharedModelContainer)
     }
 
     // MARK: - Toolbar

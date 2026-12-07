@@ -22,12 +22,16 @@ enum CacheFetch {
     }
 
     /// 统一执行体：任何查询失败都记录日志并包装为 Failure 抛出。
-    /// 集中在此一处，便于用例直接验证「失败必上报」的机制
+    /// 集中在此一处，便于用例直接验证「失败必上报」的机制；
+    /// 同时向连接自愈器上报成败，schema 丢失指纹达到阈值时自动重开连接
     static func perform<T>(operation: String, _ body: () throws -> T) throws -> T {
         do {
-            return try body()
+            let result = try body()
+            StoreConnectionHealer.shared.recordSuccess()
+            return result
         } catch {
             AppLogger.cache.error("\(operation) 查询失败: \(String(describing: error))")
+            StoreConnectionHealer.shared.recordFailure(operation: operation, underlying: error)
             throw Failure(operation: operation, underlying: error)
         }
     }

@@ -47,6 +47,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // 配置事件缓存服务（使用共享容器）
         EventCacheService.shared.configure(with: Self.sharedModelContainer)
 
+        // store 连接自愈器注入同一容器：读路径 schema 丢失指纹达到阈值时自动重建容器
+        StoreConnectionHealer.shared.configure(with: Self.sharedModelContainer)
+        // 视图环境容器持有者初始化（自愈重建后经此驱动根视图重算换新容器）
+        ContainerHolder.shared.set(Self.sharedModelContainer)
+
         BackgroundSyncService.shared.configure(with: Self.sharedModelContainer)
         // 注意：BackgroundSyncService.start() 不在此处调用，
         // 改由 ContentView.task 注入 mainContext 后再启动，确保使用同一 ModelContext
@@ -83,6 +88,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             AnyView(
                 ContentView()
                     .environment(settings)
+                    .environmentObject(ContainerHolder.shared)
                     .modelContainer(Self.sharedModelContainer)
             )
         }
@@ -337,18 +343,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    /// 创建 ModelContainer
+    /// 创建 ModelContainer（schema/存储配置收口到工厂，与自愈重建共用）
     private static func createModelContainer() -> ModelContainer {
-        let schema = Schema([
-            CalendarPreference.self,
-            CustomCalendarSource.self,
-            CachedEvent.self,
-        ])
-        
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-        
         do {
-            return try ModelContainer(for: schema, configurations: [modelConfiguration])
+            return try ModelContainerFactory.make()
         } catch {
             fatalError("创建 ModelContainer 失败: \(error)")
         }
