@@ -364,26 +364,26 @@ delete_tag() {
     fi
 }
 
-# 重新触发最新版本的 GitHub Actions
+# 以最新 tag 版本号重新发布最新代码（重建 tag 指向当前 HEAD 触发构建）
 rerun_latest_action() {
     echo ""
-    echo "=== 重新触发最新版本的 GitHub Actions ==="
+    echo "=== 以最新 Tag 重新发布最新代码 ==="
     echo ""
-    
+
     # 检查 GitHub CLI
     if ! command -v gh &> /dev/null; then
         echo_error "需要安装 GitHub CLI"
         echo "安装命令: brew install gh"
         exit 1
     fi
-    
+
     # 检查登录状态
     if ! gh auth status &> /dev/null; then
         echo_error "未登录 GitHub"
         echo "请运行: gh auth login"
         exit 1
     fi
-    
+
     # 获取远程仓库名称
     remote_name=$(git remote 2>/dev/null | head -1)
     if [ -z "$remote_name" ]; then
@@ -391,34 +391,58 @@ rerun_latest_action() {
         exit 1
     fi
     echo_info "检测到远程仓库: $remote_name"
-    
+
     # 获取最新 tag
     echo_info "获取最新版本 tag..."
     latest_tag=$(git tag --sort=-version:refname 2>/dev/null | head -1)
-    
+
     if [ -z "$latest_tag" ]; then
         echo_error "未找到任何 tag"
         exit 1
     fi
-    
+
     echo_info "最新版本: $latest_tag"
+
+    # 发布内容 = 当前 HEAD：旧 tag 指向旧提交，必须重建指向最新提交才能发布最新代码
+    head_commit=$(git log -1 --oneline)
+    echo_info "将把 $latest_tag 重新指向当前提交: $head_commit"
+
+    # 未提交的改动不会包含在本次发布中（tag 打在 HEAD）
+    if ! git diff-index --quiet HEAD -- 2>/dev/null; then
+        echo_warning "工作区有未提交的改动，本次发布不包含这些改动"
+    fi
+
+    # 本地领先远程 main 时提示（推 tag 会带上提交对象，但远程 main 不会自动更新）
+    if git rev-parse --verify --quiet "$remote_name/main" > /dev/null; then
+        ahead=$(git rev-list --count "$remote_name/main..HEAD" 2>/dev/null || echo "0")
+        if [ "$ahead" != "0" ]; then
+            echo_warning "本地领先远程 main $ahead 个提交，建议先执行操作 1 推送代码"
+        fi
+    fi
+
     echo ""
-    read -p "确认重新触发 $latest_tag 的构建? (y/n): " confirm
-    
+    read -p "确认以 $latest_tag 重新发布当前最新代码? (y/n): " confirm
+
     if [ "$confirm" != "y" ] && [ "$confirm" != "Y" ]; then
         echo_info "已取消"
         return
     fi
-    
-    # 删除并重新推送 tag
+
+    # 删除远程旧 tag（仍指向旧提交）
     echo ""
-    echo_info "删除远程 tag..."
+    echo_info "删除远程旧 tag..."
     git push "$remote_name" --delete "$latest_tag" 2>/dev/null || echo_warning "远程 tag 可能不存在"
-    
-    echo_info "重新推送 tag: $latest_tag"
+
+    # 本地删除并在当前 HEAD 重建同版本号 tag
+    echo_info "重建本地 tag 指向当前 HEAD..."
+    git tag -d "$latest_tag"
+    git tag "$latest_tag"
+
+    # 推送新 tag 触发 GitHub Actions 构建最新代码
+    echo_info "推送 tag: $latest_tag"
     git push "$remote_name" "$latest_tag"
-    
-    echo_success "已重新触发 GitHub Actions!"
+
+    echo_success "已以 $latest_tag 重新发布最新代码!"
     echo_info "查看构建进度: https://github.com/Qithking/SwallowCalendar/actions"
 }
 
@@ -483,7 +507,7 @@ show_menu() {
     echo "║  3. 下载最新版本 DMG                             ║"
     echo "║  4. 清除失败的 GitHub Actions                    ║"
     echo "║  5. 删除指定 Tag                                 ║"
-    echo "║  6. 重新触发最新版本 GitHub Actions             ║"
+    echo "║  6. 以最新 Tag 重新发布最新代码                  ║"
     echo "║  7. 推送 Beta 到远程 main 分支                   ║"
     echo "║  0. 退出                                          ║"
     echo "╚══════════════════════════════════════════════════╝"
