@@ -9,6 +9,9 @@
 
 import SwiftUI
 import SwiftData
+// ObservableObject/@Published 定义在 Combine，显式导入以兼容 CI 严格模式
+// （仅靠 SwiftUI 传递导入在其他编译器版本下报 missing import of 'Combine'）
+import Combine
 
 @MainActor
 final class ContainerHolder: ObservableObject {
